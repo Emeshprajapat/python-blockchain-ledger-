@@ -13,9 +13,11 @@ This roadmap evolves the educational ledger in small, reviewable steps. Keep the
 - [ ] Add coverage reporting and a release checklist.
 
 ## Phase 2 — Blockchain learning features
-- [ ] Add a configurable proof-of-work demonstration (difficulty kept intentionally low).
-- [ ] Add nonce and mining metadata to blocks.
-- [ ] Add tests for mining, difficulty changes, and tampering.
+- [x] Add configurable proof-of-work demonstration (difficulty 0–5).
+- [x] Add nonce and mining metadata to blocks.
+- [x] Validate proof of work and detect nonce tampering.
+- [x] Preserve compatibility with legacy ledgers without mining metadata.
+- [ ] Add tests for mining performance and broader difficulty scenarios.
 - [ ] Document clearly that proof of work in this demo is not production consensus.
 
 ## Phase 3 — Wallet and signatures
