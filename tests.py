@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from blockchain import Blockchain
+from blockchain import Block, Blockchain
 
 
 class BlockchainTests(unittest.TestCase):
@@ -42,8 +42,8 @@ class BlockchainTests(unittest.TestCase):
 
     def test_reject_non_positive_or_non_finite_amounts(self):
         ledger = Blockchain()
-        for amount in [0, -1, float("nan"), float("inf"), -float("inf")]:
-            with self.subTest(amount=amount):
+        for amount in [0, -1, float("nan"), float("inf"), -float("inf"), 10**10000]:
+            with self.subTest(amount_type=type(amount).__name__):
                 with self.assertRaises(ValueError):
                     ledger.add_transaction("Alice", "Bob", amount)
 
@@ -61,6 +61,11 @@ class BlockchainTests(unittest.TestCase):
         ledger = Blockchain(difficulty=2)
         ledger.add_transaction("Alice", "Bob", 3)
         ledger.chain[1].nonce += 1
+        self.assertFalse(ledger.is_valid())
+
+    def test_invalid_in_memory_transaction_shape_returns_false(self):
+        ledger = Blockchain()
+        ledger.chain[0].transactions = [object()]
         self.assertFalse(ledger.is_valid())
 
     def test_save_and_load_round_trip(self):
@@ -82,14 +87,9 @@ class BlockchainTests(unittest.TestCase):
                 Blockchain.load(str(path))
 
     def test_load_supports_legacy_ledger_without_mining_fields(self):
-        legacy = Blockchain()
+        legacy = Blockchain(difficulty=0)
         legacy.add_transaction("Alice", "Bob", 2)
         legacy_data = legacy.to_dict()
-        for item in legacy_data["chain"]:
-            item.pop("nonce", None)
-            item.pop("difficulty", None)
-        # Rebuild legacy hashes using the pre-mining block format.
-        from blockchain import Block
         legacy_data["chain"] = [
             Block(
                 index=item["index"],
