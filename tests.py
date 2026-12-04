@@ -1,6 +1,5 @@
 """Unit tests for the educational blockchain ledger."""
 import json
-import math
 import tempfile
 import unittest
 from pathlib import Path
@@ -14,11 +13,25 @@ class BlockchainTests(unittest.TestCase):
         self.assertTrue(ledger.is_valid())
         self.assertEqual(len(ledger.chain), 1)
 
-    def test_add_transaction(self):
-        ledger = Blockchain()
-        ledger.add_transaction("Alice", "Bob", 12.5)
+    def test_add_transaction_mines_block(self):
+        ledger = Blockchain(difficulty=2)
+        block = ledger.add_transaction("Alice", "Bob", 12.5)
         self.assertTrue(ledger.is_valid())
         self.assertEqual(len(ledger.chain), 2)
+        self.assertEqual(block.difficulty, 2)
+        self.assertTrue(block.hash.startswith("00"))
+        self.assertGreaterEqual(block.nonce, 0)
+
+    def test_zero_difficulty_is_supported(self):
+        block = Blockchain(difficulty=0).add_transaction("Alice", "Bob", 1)
+        self.assertEqual(block.nonce, 0)
+        self.assertTrue(block.hash.startswith(""))
+
+    def test_reject_invalid_difficulty(self):
+        for difficulty in [-1, 6, 1.5, True]:
+            with self.subTest(difficulty=difficulty):
+                with self.assertRaises(ValueError):
+                    Blockchain(difficulty=difficulty)
 
     def test_reject_empty_parties(self):
         ledger = Blockchain()
@@ -44,8 +57,14 @@ class BlockchainTests(unittest.TestCase):
         ledger.chain[1].transactions[0]["amount"] = 999
         self.assertFalse(ledger.is_valid())
 
+    def test_detect_invalid_proof_of_work(self):
+        ledger = Blockchain(difficulty=2)
+        ledger.add_transaction("Alice", "Bob", 3)
+        ledger.chain[1].nonce += 1
+        self.assertFalse(ledger.is_valid())
+
     def test_save_and_load_round_trip(self):
-        ledger = Blockchain()
+        ledger = Blockchain(difficulty=2)
         ledger.add_transaction("Alice", "Bob", 12.5)
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "ledger.json"
@@ -53,6 +72,7 @@ class BlockchainTests(unittest.TestCase):
             loaded = Blockchain.load(str(path))
         self.assertTrue(loaded.is_valid())
         self.assertEqual(loaded.to_dict(), ledger.to_dict())
+        self.assertEqual(loaded.difficulty, 2)
 
     def test_load_rejects_invalid_format(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -60,6 +80,34 @@ class BlockchainTests(unittest.TestCase):
             path.write_text(json.dumps({"unexpected": []}), encoding="utf-8")
             with self.assertRaises(ValueError):
                 Blockchain.load(str(path))
+
+    def test_load_supports_legacy_ledger_without_mining_fields(self):
+        legacy = Blockchain()
+        legacy.add_transaction("Alice", "Bob", 2)
+        legacy_data = legacy.to_dict()
+        for item in legacy_data["chain"]:
+            item.pop("nonce", None)
+            item.pop("difficulty", None)
+        # Rebuild legacy hashes using the pre-mining block format.
+        from blockchain import Block
+        legacy_data["chain"] = [
+            Block(
+                index=item["index"],
+                timestamp=item["timestamp"],
+                transactions=item["transactions"],
+                previous_hash=item["previous_hash"],
+            ).to_dict()
+            for item in legacy_data["chain"]
+        ]
+        for item in legacy_data["chain"]:
+            block = Block(**item)
+            block.seal()
+            item["hash"] = block.hash
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "legacy.json"
+            path.write_text(json.dumps(legacy_data), encoding="utf-8")
+            loaded = Blockchain.load(str(path))
+        self.assertTrue(loaded.is_valid())
 
 
 if __name__ == "__main__":
