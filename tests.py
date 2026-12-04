@@ -68,6 +68,35 @@ class BlockchainTests(unittest.TestCase):
         ledger.chain[0].transactions = [object()]
         self.assertFalse(ledger.is_valid())
 
+    def test_empty_chain_is_invalid(self):
+        ledger = Blockchain()
+        ledger.chain = []
+        self.assertFalse(ledger.is_valid())
+
+    def test_detect_broken_previous_hash(self):
+        ledger = Blockchain(difficulty=0)
+        ledger.add_transaction("Alice", "Bob", 1)
+        ledger.chain[1].previous_hash = "f" * 64
+        self.assertFalse(ledger.is_valid())
+
+    def test_reject_negative_nonce(self):
+        ledger = Blockchain(difficulty=0)
+        ledger.add_transaction("Alice", "Bob", 1)
+        ledger.chain[1].nonce = -1
+        self.assertFalse(ledger.is_valid())
+
+    def test_block_mining_rejects_invalid_difficulty(self):
+        block = Block(
+            index=1,
+            timestamp="2026-01-01T00:00:00+00:00",
+            transactions=[],
+            previous_hash="0" * 64,
+        )
+        for difficulty in [-1, 6, 1.5, True]:
+            with self.subTest(difficulty=difficulty):
+                with self.assertRaises(ValueError):
+                    block.mine(difficulty)
+
     def test_save_and_load_round_trip(self):
         ledger = Blockchain(difficulty=2)
         ledger.add_transaction("Alice", "Bob", 12.5)
