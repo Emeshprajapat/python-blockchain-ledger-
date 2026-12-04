@@ -107,7 +107,11 @@ class Blockchain:
             raise ValueError("Sender and receiver must not be empty.")
         if isinstance(amount, bool) or not isinstance(amount, (int, float)):
             raise ValueError("Amount must be a number.")
-        if not math.isfinite(amount) or amount <= 0:
+        try:
+            finite_amount = math.isfinite(amount)
+        except OverflowError:
+            finite_amount = False
+        if not finite_amount or amount <= 0:
             raise ValueError("Amount must be a finite number greater than zero.")
 
         block = Block(
@@ -124,37 +128,47 @@ class Blockchain:
 
     def is_valid(self) -> bool:
         """Check block hashes, proof of work, indexes, and chain linkage."""
-        if not self.chain:
+        if not isinstance(self.chain, list) or not self.chain:
             return False
 
-        for index, block in enumerate(self.chain):
-            if block.index != index or block.hash != block.calculate_hash():
-                return False
-            if not isinstance(block.timestamp, str) or not block.timestamp:
-                return False
-            if not isinstance(block.transactions, list):
-                return False
+        try:
+            for index, block in enumerate(self.chain):
+                if not isinstance(block, Block):
+                    return False
+                if (isinstance(block.index, bool) or not isinstance(block.index, int)
+                        or block.index != index):
+                    return False
+                if block.hash != block.calculate_hash():
+                    return False
+                if not isinstance(block.timestamp, str) or not block.timestamp:
+                    return False
+                if not isinstance(block.transactions, list):
+                    return False
+                if any(not isinstance(transaction, dict) for transaction in block.transactions):
+                    return False
 
-            if index == 0:
-                if block.previous_hash != self.GENESIS_PREVIOUS_HASH:
+                if index == 0:
+                    if block.previous_hash != self.GENESIS_PREVIOUS_HASH:
+                        return False
+                elif block.previous_hash != self.chain[index - 1].hash:
                     return False
-            elif block.previous_hash != self.chain[index - 1].hash:
-                return False
 
-            # Legacy blocks have no mining metadata. New blocks must prove work.
-            if block.difficulty is not None:
-                if (isinstance(block.difficulty, bool)
-                        or not isinstance(block.difficulty, int)
-                        or not 0 <= block.difficulty <= self.MAX_DIFFICULTY):
+                # Legacy blocks have no mining metadata. New blocks must prove work.
+                if block.difficulty is not None:
+                    if (isinstance(block.difficulty, bool)
+                            or not isinstance(block.difficulty, int)
+                            or not 0 <= block.difficulty <= self.MAX_DIFFICULTY):
+                        return False
+                    if (isinstance(block.nonce, bool)
+                            or not isinstance(block.nonce, int)
+                            or block.nonce < 0):
+                        return False
+                    if not block.hash.startswith("0" * block.difficulty):
+                        return False
+                elif block.nonce is not None:
                     return False
-                if (isinstance(block.nonce, bool)
-                        or not isinstance(block.nonce, int)
-                        or block.nonce < 0):
-                    return False
-                if not block.hash.startswith("0" * block.difficulty):
-                    return False
-            elif block.nonce is not None:
-                return False
+        except (AttributeError, TypeError, ValueError, OverflowError):
+            return False
         return True
 
     def to_dict(self) -> dict[str, Any]:
@@ -187,7 +201,9 @@ class Blockchain:
         mined_difficulties = [
             block.difficulty for block in ledger.chain if block.difficulty is not None
         ]
-        ledger.difficulty = mined_difficulties[-1] if mined_difficulties else cls.DEFAULT_DIFFICULTY
+        ledger.difficulty = (
+            mined_difficulties[-1] if mined_difficulties else cls.DEFAULT_DIFFICULTY
+        )
         if not cls._difficulty_is_valid(ledger.difficulty) or not ledger.is_valid():
             raise ValueError("The saved ledger failed integrity validation.")
         return ledger
