@@ -59,8 +59,11 @@ def main() -> None:
             print("Blockchain integrity:", "VALID" if ledger.is_valid() else "INVALID")
 
         elif choice == "4":
-            ledger.save(LEDGER_FILE)
-            print(f"Saved to {LEDGER_FILE}")
+            try:
+                ledger.save(LEDGER_FILE)
+                print(f"Saved to {LEDGER_FILE}")
+            except OSError as error:
+                print(f"Could not save ledger: {error}")
 
         elif choice == "5":
             try:
