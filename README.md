@@ -1,25 +1,26 @@
 # Python Blockchain Ledger
 
-A beginner-friendly educational blockchain ledger built with Python 3.10+ and the standard library. It demonstrates linked blocks, deterministic SHA-256 hashing, transaction records, JSON persistence, and integrity validation.
+A beginner-friendly educational blockchain ledger built with Python 3.10+ and the standard library. It demonstrates linked blocks, deterministic SHA-256 hashing, validated transactions, JSON persistence, integrity checks, and a configurable proof-of-work mining demonstration.
 
-> **Educational use only:** This project is not a cryptocurrency, wallet, payment system, or production blockchain. It does not implement consensus, peer-to-peer networking, digital signatures, key custody, or secure balance management. Do not use it to store or transfer real value.
+> **Educational use only:** This project is not a cryptocurrency, wallet, payment system, or production blockchain. Its proof of work is intentionally low difficulty and is not production consensus. Do not use it to store or transfer real value.
 
 ## Features
 
 - Create a genesis block
 - Add validated sender/receiver transactions
-- Hash block contents with SHA-256 and deterministic JSON
+- Mine each new transaction block with SHA-256 proof of work
+- Configure mining difficulty from 0 to 5 leading zeroes
 - Link each block to the previous block's hash
-- Detect modified block data and broken chain links
-- Save and load the ledger as JSON, rejecting invalid data
+- Detect modified block data, invalid proof of work, and broken chain links
+- Save and load the ledger as JSON
+- Read legacy ledgers created before mining metadata was added
 - Interactive command-line menu
-- Unit tests for validation, tamper detection, and persistence
-- Continuous integration with GitHub Actions
+- Unit tests and GitHub Actions on Python 3.10–3.13
 
 ## Requirements
 
 - Python 3.10 or newer
-- No third-party packages required for the core ledger
+- No third-party packages required
 
 ## Quick start
 
@@ -27,12 +28,25 @@ A beginner-friendly educational blockchain ledger built with Python 3.10+ and th
 python main.py
 ```
 
-Use the menu to add transactions, inspect blocks, verify the chain, and save/load `ledger.json`.
+Choose option 1 to add a transaction and mine a block. Option 2 displays each block's nonce and difficulty; option 3 verifies the chain.
+
+## Mining difficulty
+
+```python
+from blockchain import Blockchain
+
+ledger = Blockchain(difficulty=2)  # 2 leading zeroes; range is 0–5
+block = ledger.add_transaction("Alice", "Bob", 12.5)
+print(block.nonce, block.hash)
+print(ledger.is_valid())
+```
+
+Higher difficulty requires more hashing attempts. Keep it low for this learning project.
 
 ## Run tests
 
 ```bash
-python -m unittest tests -v
+python -m unittest discover -v
 ```
 
 ## Project structure
@@ -49,17 +63,9 @@ python -m unittest tests -v
 └── LICENSE
 ```
 
-## How it works
-
-Each block stores an index, timestamp, transaction list, previous block hash, and its own SHA-256 hash. Hashes are calculated from a deterministic JSON representation. `Blockchain.is_valid()` checks each block's hash, index, genesis link, and link to the preceding block.
-
-## Roadmap
-
-See [ROADMAP.md](ROADMAP.md) for the staged development plan, including proof-of-work, digital signatures, a web dashboard, and deployment considerations.
-
 ## Security notes
 
-The current implementation is a learning model. A hash chain alone does not provide identity, authorization, consensus, or protection against an attacker who can rewrite the entire ledger. Future security features must be designed and reviewed before any real-world use.
+Proof of work here is a teaching demonstration, not a distributed consensus protocol. The project has no peer-to-peer network, transaction signatures, identity system, secure key custody, or production-grade balance management. A hash chain alone cannot prevent an attacker who can rewrite the entire ledger. Obtain independent security review before considering any real-world use.
 
 ## License
 
