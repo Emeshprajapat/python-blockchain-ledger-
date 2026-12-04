@@ -28,7 +28,7 @@ A beginner-friendly educational blockchain ledger built with Python 3.10+ and th
 python main.py
 ```
 
-Choose option 1 to add a transaction and mine a block. Option 2 displays each block's nonce and difficulty; option 3 verifies the chain.
+Choose option 1 to add a transaction and mine a block. Option 2 displays each block's nonce and difficulty; option 3 verifies the chain. Options 4 and 5 save and load `ledger.json`.
 
 ## Mining difficulty
 
@@ -66,6 +66,10 @@ python -m unittest discover -v
 ## Security notes
 
 Proof of work here is a teaching demonstration, not a distributed consensus protocol. The project has no peer-to-peer network, transaction signatures, identity system, secure key custody, or production-grade balance management. A hash chain alone cannot prevent an attacker who can rewrite the entire ledger. Obtain independent security review before considering any real-world use.
+
+## Roadmap
+
+See [ROADMAP.md](ROADMAP.md) for planned learning and engineering milestones.
 
 ## License
 
