@@ -1,26 +1,25 @@
 # Python Blockchain Ledger
 
-A beginner-friendly educational blockchain ledger built with Python 3.10+ and the standard library. It demonstrates linked blocks, deterministic SHA-256 hashing, validated transactions, JSON persistence, integrity checks, and a configurable proof-of-work mining demonstration.
+A beginner-friendly educational blockchain ledger built with Python 3.10+ and the standard library. It demonstrates linked blocks, deterministic SHA-256 hashing, validated transactions, JSON persistence, integrity checks, and configurable proof-of-work mining.
 
-> **Educational use only:** This project is not a cryptocurrency, wallet, payment system, or production blockchain. Its proof of work is intentionally low difficulty and is not production consensus. Do not use it to store or transfer real value.
+> **Educational use only:** This is not a cryptocurrency, wallet, payment system, or production blockchain. Proof of work is intentionally low difficulty (0–5 leading zeroes) and is not production consensus. Do not use it to store or transfer real value.
 
 ## Features
 
-- Create a genesis block
-- Add validated sender/receiver transactions
-- Mine each new transaction block with SHA-256 proof of work
-- Configure mining difficulty from 0 to 5 leading zeroes
-- Link each block to the previous block's hash
-- Detect modified block data, invalid proof of work, and broken chain links
-- Save and load the ledger as JSON
-- Read legacy ledgers created before mining metadata was added
-- Interactive command-line menu
-- Unit tests and GitHub Actions on Python 3.10–3.13
+- Create and validate a genesis block.
+- Add transactions with non-empty sender/receiver names and finite positive amounts.
+- Mine transaction blocks using SHA-256 proof of work.
+- Configure mining difficulty from 0 to 5 leading zeroes.
+- Validate block indexes, timestamps, transaction schemas, hashes, nonce, difficulty, and chain links.
+- Reject malformed or tampered ledgers before saving or after loading.
+- Preserve compatibility with legacy ledgers created before mining metadata was introduced.
+- Run an interactive command-line menu.
+- Run automated tests with GitHub Actions on Python 3.10, 3.11, 3.12, and 3.13.
 
 ## Requirements
 
-- Python 3.10 or newer
-- No third-party packages required
+- Python 3.10 or newer.
+- No third-party packages are required.
 
 ## Quick start
 
@@ -28,20 +27,29 @@ A beginner-friendly educational blockchain ledger built with Python 3.10+ and th
 python main.py
 ```
 
-Choose option 1 to add a transaction and mine a block. Option 2 displays each block's nonce and difficulty; option 3 verifies the chain. Options 4 and 5 save and load `ledger.json`.
+Menu options:
+1. Add a transaction and mine a block.
+2. View all blocks, transaction data, nonce, difficulty, and hashes.
+3. Verify blockchain integrity.
+4. Save the ledger to `ledger.json`.
+5. Load and validate `ledger.json`.
+6. Show the current mining difficulty.
+0. Exit.
 
-## Mining difficulty
+## Use the blockchain class
 
 ```python
 from blockchain import Blockchain
 
-ledger = Blockchain(difficulty=2)  # 2 leading zeroes; range is 0–5
+ledger = Blockchain(difficulty=2)
 block = ledger.add_transaction("Alice", "Bob", 12.5)
-print(block.nonce, block.hash)
-print(ledger.is_valid())
+
+print("Nonce:", block.nonce)
+print("Hash:", block.hash)
+print("Valid:", ledger.is_valid())
 ```
 
-Higher difficulty requires more hashing attempts. Keep it low for this learning project.
+Difficulty must be an integer from 0 to 5. Higher values require more hashing attempts; keep it low for this learning project.
 
 ## Run tests
 
@@ -59,18 +67,15 @@ python -m unittest discover -v
 ├── tests.py
 ├── README.md
 ├── ROADMAP.md
+├── PROJECT_REPORT.md
 ├── requirements.txt
 └── LICENSE
 ```
 
-## Security notes
+## Security limitations
 
-Proof of work here is a teaching demonstration, not a distributed consensus protocol. The project has no peer-to-peer network, transaction signatures, identity system, secure key custody, or production-grade balance management. A hash chain alone cannot prevent an attacker who can rewrite the entire ledger. Obtain independent security review before considering any real-world use.
+This project is a local learning model. It does not provide peer-to-peer networking, distributed consensus, digital signatures, identity, secure key custody, or production-grade balance management. A hash chain cannot stop an attacker who can rewrite the entire ledger. Do not connect it to real funds or production services.
 
 ## Roadmap
 
-See [ROADMAP.md](ROADMAP.md) for planned learning and engineering milestones.
-
-## License
-
-MIT — see [LICENSE](LICENSE).
+See [ROADMAP.md](ROADMAP.md) for planned learning and engineering milestones. See [PROJECT_REPORT.md](PROJECT_REPORT.md) for the current implementation summary.
