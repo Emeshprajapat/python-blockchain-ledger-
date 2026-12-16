@@ -51,6 +51,10 @@ class BlockchainTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             Blockchain().add_transaction("Alice", "Bob", "12")
 
+    def test_reject_boolean_amount(self):
+        with self.assertRaises(ValueError):
+            Blockchain().add_transaction("Alice", "Bob", True)
+
     def test_detect_tampering(self):
         ledger = Blockchain()
         ledger.add_transaction("Alice", "Bob", 12.5)
@@ -84,6 +88,48 @@ class BlockchainTests(unittest.TestCase):
         ledger.add_transaction("Alice", "Bob", 1)
         ledger.chain[1].nonce = -1
         self.assertFalse(ledger.is_valid())
+
+    def test_reject_partial_mining_metadata(self):
+        ledger = Blockchain(difficulty=0)
+        ledger.add_transaction("Alice", "Bob", 1)
+        ledger.chain[1].difficulty = None
+        self.assertFalse(ledger.is_valid())
+
+    def test_reject_malformed_transaction_schema(self):
+        ledger = Blockchain(difficulty=0)
+        ledger.add_transaction("Alice", "Bob", 1)
+        ledger.chain[1].transactions[0]["unexpected"] = "field"
+        self.assertFalse(ledger.is_valid())
+
+    def test_reject_invalid_transaction_values_in_loaded_chain(self):
+        ledger = Blockchain(difficulty=0)
+        ledger.add_transaction("Alice", "Bob", 1)
+        data = ledger.to_dict()
+        data["chain"][1]["transactions"][0]["amount"] = True
+        block = Block(**data["chain"][1])
+        block.seal()
+        data["chain"][1]["hash"] = block.hash
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "invalid-transaction.json"
+            path.write_text(json.dumps(data), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                Blockchain.load(str(path))
+
+    def test_reject_timestamp_without_timezone(self):
+        ledger = Blockchain(difficulty=0)
+        ledger.add_transaction("Alice", "Bob", 1)
+        ledger.chain[1].timestamp = "2026-01-01T00:00:00"
+        ledger.chain[1].seal()
+        self.assertFalse(ledger.is_valid())
+
+    def test_save_refuses_invalid_chain(self):
+        ledger = Blockchain()
+        ledger.chain[0].transactions[0]["message"] = "tampered"
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "invalid.json"
+            with self.assertRaises(ValueError):
+                ledger.save(str(path))
+            self.assertFalse(path.exists())
 
     def test_block_mining_rejects_invalid_difficulty(self):
         block = Block(
