@@ -17,6 +17,15 @@ def _canonical_json(value: Any) -> str:
     return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 
 
+def _is_sha256_hex(value: Any) -> bool:
+    """Return whether value is a 64-character lowercase SHA-256 hex digest."""
+    return (
+        isinstance(value, str)
+        and len(value) == 64
+        and all(character in "0123456789abcdef" for character in value)
+    )
+
+
 @dataclass
 class Block:
     index: int
@@ -35,7 +44,7 @@ class Block:
             "transactions": self.transactions,
             "previous_hash": self.previous_hash,
         }
-        if self.difficulty is not None:
+        if self.nonce is not None or self.difficulty is not None:
             payload["nonce"] = self.nonce
             payload["difficulty"] = self.difficulty
         return hashlib.sha256(_canonical_json(payload).encode("utf-8")).hexdigest()
@@ -69,6 +78,7 @@ class Blockchain:
     GENESIS_PREVIOUS_HASH = "0" * 64
     DEFAULT_DIFFICULTY = 2
     MAX_DIFFICULTY = 5
+    GENESIS_TRANSACTION = {"type": "genesis", "message": "First block"}
 
     def __init__(self, difficulty: int = DEFAULT_DIFFICULTY) -> None:
         self._validate_difficulty(difficulty)
@@ -87,7 +97,7 @@ class Blockchain:
         block = Block(
             index=0,
             timestamp=datetime.now(timezone.utc).isoformat(),
-            transactions=[{"type": "genesis", "message": "First block"}],
+            transactions=[dict(cls.GENESIS_TRANSACTION)],
             previous_hash=cls.GENESIS_PREVIOUS_HASH,
         )
         block.seal()
@@ -126,8 +136,38 @@ class Blockchain:
         self.chain.append(block)
         return block
 
+    @staticmethod
+    def _valid_timestamp(value: Any) -> bool:
+        if not isinstance(value, str) or not value:
+            return False
+        try:
+            parsed = datetime.fromisoformat(value)
+        except ValueError:
+            return False
+        return parsed.tzinfo is not None and parsed.utcoffset() is not None
+
+    @staticmethod
+    def _valid_transaction(transaction: Any) -> bool:
+        if not isinstance(transaction, dict):
+            return False
+        if set(transaction) != {"sender", "receiver", "amount"}:
+            return False
+        sender = transaction["sender"]
+        receiver = transaction["receiver"]
+        amount = transaction["amount"]
+        if not isinstance(sender, str) or not sender or sender != sender.strip():
+            return False
+        if not isinstance(receiver, str) or not receiver or receiver != receiver.strip():
+            return False
+        if isinstance(amount, bool) or not isinstance(amount, (int, float)):
+            return False
+        try:
+            return math.isfinite(amount) and amount > 0
+        except OverflowError:
+            return False
+
     def is_valid(self) -> bool:
-        """Check block hashes, proof of work, indexes, and chain linkage."""
+        """Validate block structure, transaction data, hashes, mining, and links."""
         if not isinstance(self.chain, list) or not self.chain:
             return False
 
@@ -135,38 +175,54 @@ class Blockchain:
             for index, block in enumerate(self.chain):
                 if not isinstance(block, Block):
                     return False
-                if (isinstance(block.index, bool) or not isinstance(block.index, int)
-                        or block.index != index):
+                if (
+                    isinstance(block.index, bool)
+                    or not isinstance(block.index, int)
+                    or block.index != index
+                ):
+                    return False
+                if not self._valid_timestamp(block.timestamp):
+                    return False
+                if not _is_sha256_hex(block.hash) or not _is_sha256_hex(block.previous_hash):
                     return False
                 if block.hash != block.calculate_hash():
                     return False
-                if not isinstance(block.timestamp, str) or not block.timestamp:
-                    return False
-                if not isinstance(block.transactions, list):
-                    return False
-                if any(not isinstance(transaction, dict) for transaction in block.transactions):
+                if not isinstance(block.transactions, list) or not block.transactions:
                     return False
 
                 if index == 0:
                     if block.previous_hash != self.GENESIS_PREVIOUS_HASH:
                         return False
-                elif block.previous_hash != self.chain[index - 1].hash:
-                    return False
+                    if block.transactions != [self.GENESIS_TRANSACTION]:
+                        return False
+                    if block.nonce is not None or block.difficulty is not None:
+                        return False
+                else:
+                    if block.previous_hash != self.chain[index - 1].hash:
+                        return False
+                    if len(block.transactions) != 1:
+                        return False
+                    if not self._valid_transaction(block.transactions[0]):
+                        return False
 
-                # Legacy blocks have no mining metadata. New blocks must prove work.
-                if block.difficulty is not None:
-                    if (isinstance(block.difficulty, bool)
+                    # Both fields absent means a pre-proof-of-work legacy block.
+                    if (block.nonce is None) != (block.difficulty is None):
+                        return False
+                    if block.difficulty is not None:
+                        if (
+                            isinstance(block.difficulty, bool)
                             or not isinstance(block.difficulty, int)
-                            or not 0 <= block.difficulty <= self.MAX_DIFFICULTY):
-                        return False
-                    if (isinstance(block.nonce, bool)
+                            or not 0 <= block.difficulty <= self.MAX_DIFFICULTY
+                        ):
+                            return False
+                        if (
+                            isinstance(block.nonce, bool)
                             or not isinstance(block.nonce, int)
-                            or block.nonce < 0):
-                        return False
-                    if not block.hash.startswith("0" * block.difficulty):
-                        return False
-                elif block.nonce is not None:
-                    return False
+                            or block.nonce < 0
+                        ):
+                            return False
+                        if not block.hash.startswith("0" * block.difficulty):
+                            return False
         except (AttributeError, TypeError, ValueError, OverflowError):
             return False
         return True
@@ -179,7 +235,9 @@ class Blockchain:
         }
 
     def save(self, filepath: str = "ledger.json") -> None:
-        """Persist the ledger as readable JSON."""
+        """Persist only a valid ledger as readable JSON."""
+        if not self.is_valid():
+            raise ValueError("Cannot save an invalid blockchain.")
         with open(filepath, "w", encoding="utf-8") as file:
             json.dump(self.to_dict(), file, indent=2, ensure_ascii=False)
 
@@ -194,12 +252,15 @@ class Blockchain:
 
         ledger = cls.__new__(cls)
         try:
+            if any(not isinstance(item, dict) for item in data["chain"]):
+                raise ValueError("Saved ledger contains an invalid block.")
             ledger.chain = [Block(**item) for item in data["chain"]]
         except (TypeError, KeyError) as error:
             raise ValueError("Saved ledger contains an invalid block.") from error
 
         mined_difficulties = [
-            block.difficulty for block in ledger.chain if block.difficulty is not None
+            block.difficulty for block in ledger.chain
+            if isinstance(block, Block) and block.difficulty is not None
         ]
         ledger.difficulty = (
             mined_difficulties[-1] if mined_difficulties else cls.DEFAULT_DIFFICULTY
